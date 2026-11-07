@@ -5,7 +5,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 
-import { ChevronLeft, Compass } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Compass, WalletCards } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import ConfirmAlert from '@/components/ui/confirm-alert';
@@ -16,6 +16,7 @@ import EmptyState from '@/features/trips/components/EmptyState';
 import PhotoGallery from '@/features/trips/components/PhotoGallery';
 import RouteMap from '@/features/trips/components/RouteMap';
 import TripCover from '@/features/trips/components/TripCover';
+import { formatMoney, totalByCurrency } from '@/features/trips/ledger';
 import { tripDays } from '@/features/trips/stats';
 import { useTrips } from '@/features/trips/store';
 import { Trip } from '@/features/trips/types';
@@ -55,6 +56,7 @@ export default function TripDetailPage() {
   // 목록은 최신순이라 '다음'이 더 예전 여행
   const newer = trips[index - 1];
   const older = trips[index + 1];
+  const expenseTotals = totalByCurrency(trip.ledger.expenses);
 
   return (
     <article className="pb-16">
@@ -112,6 +114,33 @@ export default function TripDetailPage() {
               )}
             </GroupedSection>
           )}
+
+          <section>
+            <h2 className="text-title3 mb-3">여행 가계부</h2>
+            <Link
+              href={`/trips/${trip.id}/expenses`}
+              className="bg-card active:bg-accent flex items-center gap-3 rounded-xl px-4 py-3 transition-colors"
+            >
+              <span className="bg-primary-soft text-primary flex size-10 shrink-0 items-center justify-center rounded-full">
+                <WalletCards className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="text-body block font-medium">
+                  {trip.ledger.expenses.length
+                    ? `${trip.ledger.expenses.length}건의 지출`
+                    : '가계부 시작하기'}
+                </span>
+                <span className="text-muted-foreground text-footnote mt-0.5 block truncate">
+                  {Object.keys(expenseTotals).length
+                    ? Object.entries(expenseTotals)
+                        .map(([currency, amount]) => formatMoney(amount, currency))
+                        .join(' · ')
+                    : '결제자와 나눌 사람을 기록하고 정산해 보세요.'}
+                </span>
+              </span>
+              <ChevronRight className="text-muted-foreground/60 size-4 shrink-0" />
+            </Link>
+          </section>
 
           {trip.story && (
             <p className="text-body leading-[1.7] whitespace-pre-line">{trip.story}</p>

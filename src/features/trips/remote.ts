@@ -3,7 +3,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { PHOTO_BUCKET } from '@/lib/supabase';
 
 import { TripRepository } from './repository';
-import { Place, Trip } from './types';
+import { Place, Trip, TripLedger } from './types';
 
 interface TripRow {
   id: string;
@@ -18,6 +18,7 @@ interface TripRow {
   story: string;
   companions: string[];
   tags: string[];
+  ledger: TripLedger;
   created_at: string;
   updated_at: string;
 }
@@ -35,6 +36,7 @@ const toRow = (t: Trip): TripRow => ({
   story: t.story,
   companions: t.companions,
   tags: t.tags,
+  ledger: t.ledger ?? { members: [], expenses: [] },
   created_at: new Date(t.createdAt).toISOString(),
   updated_at: new Date(t.updatedAt).toISOString(),
 });
@@ -52,6 +54,7 @@ const fromRow = (r: TripRow): Trip => ({
   story: r.story ?? '',
   companions: r.companions ?? [],
   tags: r.tags ?? [],
+  ledger: r.ledger,
   createdAt: Date.parse(r.created_at),
   updatedAt: Date.parse(r.updated_at),
 });
@@ -78,7 +81,9 @@ export function createRemoteRepo(client: SupabaseClient, userId: string): TripRe
 
   return {
     getAllTrips: async () => {
-      const rows = check(await client.from('trips').select('*').order('start_date', { ascending: false }));
+      const rows = check(
+        await client.from('trips').select('*').order('start_date', { ascending: false })
+      );
       return (rows as TripRow[]).map(fromRow);
     },
 

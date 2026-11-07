@@ -17,6 +17,7 @@ import { ThemeToggle } from '../theme/themeToggle';
 export const NAV_ITEMS = [
   { href: '/', label: '지도' },
   { href: '/trips', label: '기록' },
+  { href: '/settings', label: '설정' },
 ];
 
 export function isActivePath(pathname: string, href: string) {

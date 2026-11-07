@@ -16,11 +16,16 @@ create table if not exists public.trips (
   story          text        not null default '',
   companions     text[]      not null default '{}',
   tags           text[]      not null default '{}',
+  ledger         jsonb       not null default '{"members":[],"expenses":[]}',
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now(),
   -- id는 브라우저에서 만들기 때문에 사용자별로만 유일하다
   primary key (user_id, id)
 );
+
+-- 이미 만든 프로젝트에도 가계부 칼럼을 추가한다.
+alter table public.trips
+  add column if not exists ledger jsonb not null default '{"members":[],"expenses":[]}';
 
 alter table public.trips enable row level security;
 

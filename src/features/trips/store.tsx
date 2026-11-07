@@ -6,11 +6,12 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { supabase } from '@/lib/supabase';
 
 import { createId, db } from './db';
+import { normalizeLedger } from './ledger';
 import { blobToDataUrl, dataUrlToBlob, forgetPhotoUrls, setPhotoSource } from './photos';
 import { createRemoteRepo } from './remote';
 import { SAMPLE_TRIPS } from './sample';
 import { sortTrips } from './stats';
-import { Photo, Trip, TripDraft } from './types';
+import { Photo, Trip, TripDraft, TripLedger } from './types';
 
 interface SaveInput {
   id?: string;
@@ -31,6 +32,7 @@ interface TripsContextValue {
   uploadLocalTrips: () => Promise<number>;
   getTrip: (id: string) => Trip | undefined;
   saveTrip: (input: SaveInput) => Promise<Trip>;
+  saveLedger: (tripId: string, ledger: TripLedger) => Promise<void>;
   deleteTrip: (id: string) => Promise<void>;
   loadSamples: () => Promise<void>;
   exportBackup: () => Promise<Blob>;
@@ -39,6 +41,11 @@ interface TripsContextValue {
 }
 
 const TripsContext = createContext<TripsContextValue | null>(null);
+
+const normalizeTrip = (trip: Trip): Trip => ({
+  ...trip,
+  ledger: normalizeLedger(trip.ledger, trip),
+});
 
 interface Backup {
   app: 'tracemap';
@@ -70,7 +77,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     setReady(false);
     repo
       .getAllTrips()
-      .then((all) => alive && setTrips(sortTrips(all)))
+      .then((all) => alive && setTrips(sortTrips(all.map(normalizeTrip))))
       .catch((e) => console.error('기록을 불러오지 못했습니다', e))
       .finally(() => alive && setReady(true));
 
@@ -88,12 +95,12 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     async ({ id, draft, newPhotos, removedPhotoIds }: SaveInput) => {
       const now = Date.now();
       const prev = id ? trips.find((t) => t.id === id) : undefined;
-      const trip: Trip = {
+      const trip = normalizeTrip({
         ...draft,
         id: prev?.id ?? createId(),
         createdAt: prev?.createdAt ?? now,
         updatedAt: now,
-      };
+      });
 
       if (newPhotos.length) await repo.putPhotos(newPhotos);
       await repo.putTrip(trip);
@@ -119,14 +126,27 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
     [repo, trips]
   );
 
+  const saveLedger = useCallback(
+    async (tripId: string, ledger: TripLedger) => {
+      const current = trips.find((trip) => trip.id === tripId);
+      if (!current) throw new Error('여행 기록을 찾을 수 없습니다.');
+      const trip = { ...current, ledger, updatedAt: Date.now() };
+      await repo.putTrip(trip);
+      setTrips((list) => sortTrips(list.map((item) => (item.id === tripId ? trip : item))));
+    },
+    [repo, trips]
+  );
+
   const loadSamples = useCallback(async () => {
     const now = Date.now();
-    const samples = SAMPLE_TRIPS.map<Trip>((draft, i) => ({
-      ...draft,
-      id: createId(),
-      createdAt: now - i,
-      updatedAt: now - i,
-    }));
+    const samples = SAMPLE_TRIPS.map<Trip>((draft, i) =>
+      normalizeTrip({
+        ...draft,
+        id: createId(),
+        createdAt: now - i,
+        updatedAt: now - i,
+      })
+    );
     await repo.putTrips(samples);
     setTrips((list) => sortTrips([...list, ...samples]));
   }, [repo]);
@@ -167,10 +187,11 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
         }))
       );
       if (photos.length) await repo.putPhotos(photos);
-      await repo.putTrips(backup.trips);
+      const importedTrips = backup.trips.map(normalizeTrip);
+      await repo.putTrips(importedTrips);
       setTrips((list) => {
-        const ids = new Set(backup.trips.map((t) => t.id));
-        return sortTrips([...list.filter((t) => !ids.has(t.id)), ...backup.trips]);
+        const ids = new Set(importedTrips.map((t) => t.id));
+        return sortTrips([...list.filter((t) => !ids.has(t.id)), ...importedTrips]);
       });
       return backup.trips.length;
     },
@@ -186,7 +207,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
   /** 이 기기의 기록을 사진과 함께 계정으로 옮기고, 옮긴 뒤 로컬에서는 지운다 */
   const uploadLocalTrips = useCallback(async () => {
     if (repo === db) return 0;
-    const local = await db.getAllTrips();
+    const local = (await db.getAllTrips()).map(normalizeTrip);
     for (const trip of local) {
       const photos = (await Promise.all(trip.photoIds.map(db.getPhoto))).filter(
         (p): p is Photo => !!p
@@ -212,6 +233,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       uploadLocalTrips,
       getTrip,
       saveTrip,
+      saveLedger,
       deleteTrip,
       loadSamples,
       exportBackup,
@@ -226,6 +248,7 @@ export function TripsProvider({ children }: { children: React.ReactNode }) {
       uploadLocalTrips,
       getTrip,
       saveTrip,
+      saveLedger,
       deleteTrip,
       loadSamples,
       exportBackup,
