@@ -7,6 +7,31 @@ export interface Place {
   memo?: string;
 }
 
+export interface LedgerMember {
+  id: string;
+  name: string;
+}
+
+export interface TripExpense {
+  id: string;
+  title: string;
+  /** 통화의 기본 단위로 입력한 금액. KRW 12,000원은 12000, USD 12.50달러는 12.5 */
+  amount: number;
+  currency: string;
+  paidBy: string;
+  splitBetween: string[];
+  /** YYYY-MM-DD */
+  date: string;
+  category: string;
+  memo?: string;
+  createdAt: number;
+}
+
+export interface TripLedger {
+  members: LedgerMember[];
+  expenses: TripExpense[];
+}
+
 export interface Trip {
   id: string;
   title: string;
@@ -22,6 +47,7 @@ export interface Trip {
   story: string;
   companions: string[];
   tags: string[];
+  ledger: TripLedger;
   createdAt: number;
   updatedAt: number;
 }

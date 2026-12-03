@@ -33,6 +33,7 @@ const EMPTY: TripDraft = {
   story: '',
   companions: [],
   tags: [],
+  ledger: { members: [], expenses: [] },
 };
 
 const ROW_INPUT =

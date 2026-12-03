@@ -9,7 +9,7 @@ const place = (name: string, address: string, lat: number, lng: number, memo?: s
   memo,
 });
 
-const base = { photoIds: [], coverPhotoId: undefined };
+const base = { photoIds: [], coverPhotoId: undefined, ledger: { members: [], expenses: [] } };
 
 /** 처음 방문했을 때 "샘플로 둘러보기"에 쓰는 데이터 */
 export const SAMPLE_TRIPS: TripDraft[] = [
