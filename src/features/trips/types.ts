@@ -27,9 +27,21 @@ export interface TripExpense {
   createdAt: number;
 }
 
+export interface TripDeposit {
+  id: string;
+  from: string;
+  to: string;
+  amount: number;
+  currency: string;
+  date: string;
+  memo?: string;
+  createdAt: number;
+}
+
 export interface TripLedger {
   members: LedgerMember[];
   expenses: TripExpense[];
+  deposits?: TripDeposit[];
 }
 
 export interface Trip {

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 
 import Link from 'next/link';
 
-import { ArrowLeft, Plus, ReceiptText, Trash2, Users } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeft, Plus, ReceiptText, Trash2, Users } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { GroupedButtonRow, GroupedRow, GroupedSection } from '@/components/ui/grouped-list';
@@ -14,8 +14,9 @@ import { useToast } from '@/components/ui/toast';
 import { createId } from '../../db';
 import { calculateSettlements, formatMoney, normalizeLedger, totalByCurrency } from '../../ledger';
 import { useTrips } from '../../store';
-import { Trip, TripExpense, TripLedger } from '../../types';
+import { Trip, TripDeposit, TripExpense, TripLedger } from '../../types';
 
+import DepositDialog from './DepositDialog';
 import ExpenseDialog from './ExpenseDialog';
 
 export default function ExpenseBook({ trip }: { trip: Trip }) {
@@ -25,6 +26,7 @@ export default function ExpenseBook({ trip }: { trip: Trip }) {
   const [memberName, setMemberName] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedExpense, setSelectedExpense] = useState<TripExpense>();
+  const [depositDialog, setDepositDialog] = useState<{ deposit?: TripDeposit }>();
   const [busy, setBusy] = useState(false);
 
   const members = useMemo(
@@ -32,6 +34,11 @@ export default function ExpenseBook({ trip }: { trip: Trip }) {
     [ledger.members]
   );
   const totals = totalByCurrency(ledger.expenses);
+  const deposits = [...ledger.deposits].sort(
+    (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt
+  );
+  const depositTotals = Object.entries(totalByCurrency(deposits));
+  const hasEntries = ledger.expenses.length > 0 || deposits.length > 0;
   const settlements = calculateSettlements(ledger);
   const expenses = [...ledger.expenses].sort(
     (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt
@@ -93,6 +100,65 @@ export default function ExpenseBook({ trip }: { trip: Trip }) {
             </p>
           </section>
 
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="text-body font-semibold">입금 내역</h2>
+              <Button
+                variant="soft"
+                size="sm"
+                disabled={busy || ledger.members.length < 2}
+                onClick={() => setDepositDialog({})}
+              >
+                <Plus /> 입금 추가
+              </Button>
+            </div>
+            <GroupedSection>
+              {deposits.length ? (
+                <>
+                  <GroupedRow className="flex-wrap">
+                    <span className="text-footnote text-muted-foreground">총 입금</span>
+                    <span className="text-body tabular ml-auto text-right font-semibold">
+                      {depositTotals
+                        .map(([currency, amount]) => formatMoney(amount, currency))
+                        .join(' · ')}
+                    </span>
+                  </GroupedRow>
+                  {deposits.map((deposit) => (
+                    <GroupedButtonRow
+                      key={deposit.id}
+                      onClick={() => setDepositDialog({ deposit })}
+                    >
+                      <span className="bg-highlight-soft text-primary flex size-9 shrink-0 items-center justify-center rounded-full">
+                        <ArrowDownLeft className="size-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="text-body block truncate">
+                          {members.get(deposit.from)?.name ?? '알 수 없음'} →{' '}
+                          {members.get(deposit.to)?.name ?? '알 수 없음'}
+                        </span>
+                        <span className="text-muted-foreground text-footnote block truncate">
+                          {deposit.date}
+                          {deposit.memo && ` · ${deposit.memo}`}
+                        </span>
+                      </span>
+                      <span className="text-primary text-body tabular shrink-0">
+                        +{formatMoney(deposit.amount, deposit.currency)}
+                      </span>
+                    </GroupedButtonRow>
+                  ))}
+                </>
+              ) : (
+                <GroupedRow>
+                  <span className="text-muted-foreground text-subheadline">
+                    {ledger.members.length < 2
+                      ? '함께한 사람을 추가하면 입금을 기록할 수 있어요.'
+                      : '아직 기록한 입금이 없어요.'}
+                  </span>
+                </GroupedRow>
+              )}
+            </GroupedSection>
+          </div>
+
           <GroupedSection header="지출 내역">
             {expenses.length ? (
               expenses.map((expense) => {
@@ -137,10 +203,10 @@ export default function ExpenseBook({ trip }: { trip: Trip }) {
 
         <aside className="space-y-8 md:sticky md:top-[calc(var(--header-height)+1.5rem)] md:self-start">
           <GroupedSection
-            header="정산하기"
+            header="현재 기준 정산"
             footer={
-              ledger.expenses.length
-                ? '통화별 지출을 합산해 가장 적은 송금 횟수로 정리합니다.'
+              hasEntries
+                ? '기록한 지출과 입금을 같은 통화끼리 정산합니다. 지출을 추가하면 금액이 달라집니다.'
                 : undefined
             }
           >
@@ -158,20 +224,25 @@ export default function ExpenseBook({ trip }: { trip: Trip }) {
             ) : (
               <GroupedRow>
                 <span className="text-muted-foreground text-subheadline">
-                  {ledger.expenses.length
-                    ? '서로 보낼 금액이 없습니다.'
-                    : '지출을 추가하면 표시됩니다.'}
+                  {hasEntries ? '서로 보낼 금액이 없습니다.' : '지출을 추가하면 표시됩니다.'}
                 </span>
               </GroupedRow>
             )}
           </GroupedSection>
 
-          <GroupedSection header="함께한 사람" footer="지출에 사용된 사람은 삭제할 수 없습니다.">
+          <GroupedSection
+            header="함께한 사람"
+            footer="지출이나 입금에 기록된 사람은 삭제할 수 없습니다."
+          >
             {ledger.members.map((member, index) => {
-              const inUse = ledger.expenses.some(
-                (expense) =>
-                  expense.paidBy === member.id || expense.splitBetween.includes(member.id)
-              );
+              const inUse =
+                ledger.deposits.some(
+                  (deposit) => deposit.from === member.id || deposit.to === member.id
+                ) ||
+                ledger.expenses.some(
+                  (expense) =>
+                    expense.paidBy === member.id || expense.splitBetween.includes(member.id)
+                );
               return (
                 <GroupedRow key={member.id} className="before:right-4">
                   <span className="bg-highlight-soft text-primary flex size-8 items-center justify-center rounded-full">
@@ -224,6 +295,32 @@ export default function ExpenseBook({ trip }: { trip: Trip }) {
           </GroupedSection>
         </aside>
       </div>
+
+      {depositDialog && (
+        <DepositDialog
+          members={ledger.members}
+          deposit={depositDialog.deposit}
+          busy={busy}
+          onClose={() => setDepositDialog(undefined)}
+          onSave={async (deposit) => {
+            const saved = await persist(
+              {
+                ...ledger,
+                deposits: [...ledger.deposits.filter((item) => item.id !== deposit.id), deposit],
+              },
+              depositDialog.deposit ? '입금을 수정했습니다' : '입금을 추가했습니다'
+            );
+            if (saved) setDepositDialog(undefined);
+          }}
+          onDelete={async (id) => {
+            const saved = await persist(
+              { ...ledger, deposits: ledger.deposits.filter((item) => item.id !== id) },
+              '입금을 삭제했습니다'
+            );
+            if (saved) setDepositDialog(undefined);
+          }}
+        />
+      )}
 
       <ExpenseDialog
         open={dialogOpen}

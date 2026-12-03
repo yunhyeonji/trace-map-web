@@ -1,24 +1,20 @@
 'use client';
 
-import { type ComponentProps, useEffect, useMemo, useState } from 'react';
-
-import { ChevronDown } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
 
 import { createId } from '../../db';
 import { CURRENCIES, currencyForCountry } from '../../ledger';
 import { Trip, TripExpense } from '../../types';
 
-const CATEGORIES = ['식비', '교통', '숙박', '쇼핑', '관광', '기타'];
-const FIELD =
-  'border-input bg-card focus:border-ring h-11 w-full rounded-xl border px-3.5 text-base outline-none md:text-sm';
+import LedgerSelect from './LedgerSelect';
 
+const CATEGORIES = ['식비', '교통', '숙박', '쇼핑', '관광', '기타'];
 export default function ExpenseDialog({
   open,
   onOpenChange,
@@ -110,7 +106,7 @@ export default function ExpenseDialog({
               maxLength={50}
               autoFocus
             />
-            <SelectField
+            <LedgerSelect
               value={category}
               onChange={(event) => setCategory(event.target.value)}
               aria-label="분류"
@@ -118,11 +114,11 @@ export default function ExpenseDialog({
               {CATEGORIES.map((item) => (
                 <option key={item}>{item}</option>
               ))}
-            </SelectField>
+            </LedgerSelect>
           </div>
 
           <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-2">
-            <SelectField
+            <LedgerSelect
               value={currency}
               onChange={(event) => setCurrency(event.target.value)}
               aria-label="통화"
@@ -132,7 +128,7 @@ export default function ExpenseDialog({
                   {item.code} · {item.label}
                 </option>
               ))}
-            </SelectField>
+            </LedgerSelect>
             <Input
               type="number"
               inputMode="decimal"
@@ -148,13 +144,13 @@ export default function ExpenseDialog({
             <span className="text-footnote text-muted-foreground mb-1.5 block px-1">
               결제한 사람
             </span>
-            <SelectField value={paidBy} onChange={(event) => setPaidBy(event.target.value)}>
+            <LedgerSelect value={paidBy} onChange={(event) => setPaidBy(event.target.value)}>
               {members.map((member) => (
                 <option key={member.id} value={member.id}>
                   {member.name}
                 </option>
               ))}
-            </SelectField>
+            </LedgerSelect>
           </label>
 
           <fieldset>
@@ -220,20 +216,5 @@ export default function ExpenseDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function SelectField({ className, children, ...props }: ComponentProps<'select'>) {
-  return (
-    <div className="relative min-w-0">
-      <select className={cn(FIELD, 'appearance-none pr-11', className)} {...props}>
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden
-        strokeWidth={2}
-        className="text-foreground pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2"
-      />
-    </div>
   );
 }

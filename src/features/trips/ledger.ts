@@ -1,5 +1,5 @@
 import { createId } from './db';
-import { LedgerMember, Trip, TripExpense, TripLedger } from './types';
+import { LedgerMember, Trip, TripDeposit, TripExpense, TripLedger } from './types';
 
 export const CURRENCIES = [
   { code: 'KRW', label: '원', decimals: 0 },
@@ -39,13 +39,16 @@ export const formatMoney = (amount: number, currency: string) =>
     maximumFractionDigits: currencyDecimals(currency),
   }).format(amount);
 
-export function emptyLedger(trip?: Pick<Trip, 'companions'>): TripLedger {
+export function emptyLedger(
+  trip?: Pick<Trip, 'companions'>
+): TripLedger & { deposits: TripDeposit[] } {
   const names = ['나', ...(trip?.companions ?? [])].filter(
     (name, index, all) => name.trim() && all.indexOf(name) === index
   );
   return {
     members: names.map((name) => ({ id: createId(), name })),
     expenses: [],
+    deposits: [],
   };
 }
 
@@ -58,7 +61,7 @@ export function normalizeLedger(value: TripLedger | undefined, trip?: Pick<Trip,
   ) {
     return emptyLedger(trip);
   }
-  return value;
+  return { ...value, deposits: Array.isArray(value.deposits) ? value.deposits : [] };
 }
 
 export interface Settlement {
@@ -74,9 +77,10 @@ export interface Settlement {
  */
 export function calculateSettlements(ledger: TripLedger): Settlement[] {
   const members = new Map(ledger.members.map((member) => [member.id, member]));
-  const currencies = [...new Set(ledger.expenses.map((expense) => expense.currency))];
+  const deposits = ledger.deposits ?? [];
+  const currencies = new Set([...ledger.expenses, ...deposits].map((entry) => entry.currency));
 
-  return currencies.flatMap((currency) => {
+  return [...currencies].flatMap((currency) => {
     const factor = 10 ** currencyDecimals(currency);
     const balances = new Map(ledger.members.map((member) => [member.id, 0]));
 
@@ -95,6 +99,15 @@ export function calculateSettlements(ledger: TripLedger): Settlement[] {
           balances.set(id, (balances.get(id) ?? 0) - share);
         });
       });
+
+    for (const deposit of deposits) {
+      if (deposit.currency !== currency || !members.has(deposit.from) || !members.has(deposit.to)) {
+        continue;
+      }
+      const amount = Math.round(deposit.amount * factor);
+      balances.set(deposit.from, (balances.get(deposit.from) ?? 0) + amount);
+      balances.set(deposit.to, (balances.get(deposit.to) ?? 0) - amount);
+    }
 
     const debtors = [...balances]
       .filter(([, balance]) => balance < 0)
@@ -122,9 +135,9 @@ export function calculateSettlements(ledger: TripLedger): Settlement[] {
   });
 }
 
-export function totalByCurrency(expenses: TripExpense[]) {
-  return expenses.reduce<Record<string, number>>((totals, expense) => {
-    totals[expense.currency] = (totals[expense.currency] ?? 0) + expense.amount;
+export function totalByCurrency(entries: Pick<TripExpense, 'amount' | 'currency'>[]) {
+  return entries.reduce<Record<string, number>>((totals, entry) => {
+    totals[entry.currency] = (totals[entry.currency] ?? 0) + entry.amount;
     return totals;
   }, {});
 }
